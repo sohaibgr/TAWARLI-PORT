@@ -1,0 +1,741 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #030712;
+  --color-midnight: #061225;
+  --color-navy-elevated: #0a1930;
+  --color-electric: #087bff;
+  --color-neon-cyan: #00d5ff;
+  --color-muted-slate: #a8b5c7;
+  --font-display: "Outfit", "Plus Jakarta Sans", sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-arabic: "Cairo", "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #030712;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #030712;
+    color: #ffffff;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: 0.008em;
+  }
+
+  html[dir="rtl"] body {
+    font-family: var(--font-arabic);
+    letter-spacing: 0;
+  }
+
+  html[dir="rtl"] .font-display {
+    font-family: var(--font-arabic);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tawarli-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(8, 123, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 123, 255, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.tawarli-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 25, 48, 0.72) 0%,
+    rgba(6, 18, 37, 0.84) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(168, 181, 199, 0.14);
+}
+
+.tawarli-glass-interactive {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 25, 48, 0.72) 0%,
+    rgba(6, 18, 37, 0.86) 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(168, 181, 199, 0.14);
+  transition:
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .tawarli-glass-interactive:hover {
+    border-color: rgba(0, 213, 255, 0.48);
+    box-shadow:
+      0 20px 48px -20px rgba(8, 123, 255, 0.48),
+      0 0 24px -10px rgba(0, 213, 255, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    transform: translateY(-3px);
+  }
+}
+
+.tawarli-glass-interactive:active {
+  transform: scale(0.992);
+}
+
+/* ============================================================
+   TAWARLI Unified Futuristic Button & Interactive Design System
+   ============================================================ */
+
+.tawarli-btn-primary,
+.tawarli-btn-secondary,
+.tawarli-btn-whatsapp,
+.tawarli-btn-whatsapp-outline {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-btn-primary:focus-visible,
+.tawarli-btn-secondary:focus-visible,
+.tawarli-btn-whatsapp:focus-visible,
+.tawarli-btn-whatsapp-outline:focus-visible,
+.tawarli-icon-btn:focus-visible,
+.tawarli-icon-btn-whatsapp:focus-visible,
+.tawarli-filter-btn:focus-visible,
+.tawarli-lang-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px #030712,
+    0 0 0 4px rgba(0, 213, 255, 0.78);
+}
+
+/* Primary Electric Blue CTA with moving light sweep */
+.tawarli-btn-primary {
+  color: #ffffff;
+  background: linear-gradient(135deg, #0a84ff 0%, #087bff 55%, #0066eb 100%);
+  border: 1px solid rgba(0, 213, 255, 0.42);
+  box-shadow:
+    0 10px 28px -12px rgba(8, 123, 255, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.tawarli-btn-primary::after,
+.tawarli-btn-whatsapp::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 75%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  pointer-events: none;
+  transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .tawarli-btn-primary:hover {
+    transform: translateY(-2px);
+    border-color: rgba(0, 213, 255, 0.9);
+    background: linear-gradient(135deg, #1b90ff 0%, #087bff 50%, #0095ff 100%);
+    box-shadow:
+      0 14px 34px -10px rgba(8, 123, 255, 0.9),
+      0 0 22px -6px rgba(0, 213, 255, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .tawarli-btn-primary:hover::after,
+  .tawarli-btn-whatsapp:hover::after {
+    transform: translateX(310%) skewX(-20deg);
+  }
+}
+
+.tawarli-btn-primary:active,
+.tawarli-btn-secondary:active,
+.tawarli-btn-whatsapp:active,
+.tawarli-btn-whatsapp-outline:active {
+  transform: scale(0.97);
+}
+
+/* Secondary Glass / Glowing Outline Button */
+.tawarli-btn-secondary {
+  color: #ffffff;
+  background: rgba(6, 18, 37, 0.72);
+  border: 1px solid rgba(168, 181, 199, 0.24);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  .tawarli-btn-secondary:hover {
+    transform: translateY(-2px);
+    background: rgba(8, 25, 50, 0.9);
+    border-color: rgba(0, 213, 255, 0.72);
+    color: #ffffff;
+    box-shadow:
+      0 12px 30px -14px rgba(8, 123, 255, 0.65),
+      0 0 18px -6px rgba(0, 213, 255, 0.42);
+  }
+}
+
+/* WhatsApp Solid Primary CTA */
+.tawarli-btn-whatsapp {
+  color: #03150a;
+  background: linear-gradient(135deg, #2be370 0%, #25d366 60%, #1ebd5a 100%);
+  border: 1px solid rgba(160, 255, 198, 0.55);
+  box-shadow:
+    0 10px 28px -12px rgba(37, 211, 102, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+@media (hover: hover) {
+  .tawarli-btn-whatsapp:hover {
+    transform: translateY(-2px);
+    border-color: rgba(200, 255, 222, 0.9);
+    box-shadow:
+      0 14px 34px -10px rgba(37, 211, 102, 0.85),
+      0 0 22px -6px rgba(37, 211, 102, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+}
+
+/* WhatsApp Outline CTA */
+.tawarli-btn-whatsapp-outline {
+  color: #ffffff;
+  background: rgba(37, 211, 102, 0.1);
+  border: 1px solid rgba(37, 211, 102, 0.48);
+}
+
+@media (hover: hover) {
+  .tawarli-btn-whatsapp-outline:hover {
+    transform: translateY(-2px);
+    background: rgba(37, 211, 102, 0.18);
+    border-color: rgba(37, 211, 102, 0.9);
+    box-shadow:
+      0 12px 28px -12px rgba(37, 211, 102, 0.55),
+      0 0 16px -6px rgba(37, 211, 102, 0.4);
+  }
+}
+
+/* Subtle CTA Arrow Motion */
+.tawarli-arrow {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .tawarli-btn-primary:hover .tawarli-arrow,
+  .tawarli-btn-secondary:hover .tawarli-arrow,
+  .tawarli-link-cta:hover .tawarli-arrow,
+  .group:hover .tawarli-arrow {
+    transform: translate(3px, -2px);
+  }
+
+  html[dir="rtl"] .tawarli-btn-primary:hover .tawarli-arrow,
+  html[dir="rtl"] .tawarli-btn-secondary:hover .tawarli-arrow,
+  html[dir="rtl"] .tawarli-link-cta:hover .tawarli-arrow,
+  html[dir="rtl"] .group:hover .tawarli-arrow {
+    transform: scaleX(-1) translate(3px, -2px);
+  }
+}
+
+/* Square Icon Buttons (WhatsApp / Email / Close) */
+.tawarli-icon-btn,
+.tawarli-icon-btn-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-icon-btn {
+  color: #a8b5c7;
+  background: rgba(6, 18, 37, 0.75);
+  border: 1px solid rgba(168, 181, 199, 0.18);
+}
+
+.tawarli-icon-btn-whatsapp {
+  color: #25d366;
+  background: rgba(37, 211, 102, 0.1);
+  border: 1px solid rgba(37, 211, 102, 0.44);
+}
+
+@media (hover: hover) {
+  .tawarli-icon-btn:hover {
+    transform: translateY(-2px);
+    color: #00d5ff;
+    background: rgba(8, 123, 255, 0.14);
+    border-color: rgba(0, 213, 255, 0.68);
+    box-shadow: 0 8px 22px -8px rgba(0, 213, 255, 0.52);
+  }
+
+  .tawarli-icon-btn-whatsapp:hover {
+    transform: translateY(-2px);
+    color: #ffffff;
+    background: rgba(37, 211, 102, 0.25);
+    border-color: rgba(37, 211, 102, 0.92);
+    box-shadow: 0 8px 22px -8px rgba(37, 211, 102, 0.62);
+  }
+}
+
+.tawarli-icon-btn:active,
+.tawarli-icon-btn-whatsapp:active {
+  transform: scale(0.92);
+}
+
+/* Header Navigation Animated Underline */
+.tawarli-nav-link {
+  position: relative;
+  padding-block: 0.35rem;
+  color: #a8b5c7;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-nav-link::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #087bff 0%, #00d5ff 100%);
+  box-shadow: 0 0 10px rgba(0, 213, 255, 0.7);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .tawarli-nav-link:hover {
+    color: #ffffff;
+  }
+
+  .tawarli-nav-link:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+.tawarli-nav-link:focus-visible {
+  color: #ffffff;
+  outline: none;
+}
+
+.tawarli-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* Language Selector Button */
+.tawarli-lang-btn {
+  border-radius: 0.4375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-lang-btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, #0a84ff 0%, #087bff 100%);
+  color: #ffffff;
+  box-shadow: 0 0 14px -4px rgba(0, 213, 255, 0.65);
+}
+
+.tawarli-lang-btn[aria-pressed="false"] {
+  color: #a8b5c7;
+}
+
+@media (hover: hover) {
+  .tawarli-lang-btn[aria-pressed="false"]:hover {
+    color: #ffffff;
+    background: rgba(8, 123, 255, 0.16);
+  }
+}
+
+.tawarli-lang-btn:active {
+  transform: scale(0.94);
+}
+
+/* Portfolio Filter Button */
+.tawarli-filter-btn {
+  border-radius: 0.625rem;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-filter-btn[aria-pressed="true"] {
+  color: #ffffff;
+  background: linear-gradient(135deg, #0a84ff 0%, #087bff 100%);
+  border: 1px solid rgba(0, 213, 255, 0.65);
+  box-shadow:
+    0 8px 22px -10px rgba(8, 123, 255, 0.85),
+    0 0 16px -6px rgba(0, 213, 255, 0.45);
+}
+
+.tawarli-filter-btn[aria-pressed="false"] {
+  color: #a8b5c7;
+  background: rgba(6, 18, 37, 0.7);
+  border: 1px solid rgba(168, 181, 199, 0.16);
+}
+
+@media (hover: hover) {
+  .tawarli-filter-btn[aria-pressed="false"]:hover {
+    transform: translateY(-1px);
+    color: #ffffff;
+    border-color: rgba(0, 213, 255, 0.55);
+    background: rgba(8, 123, 255, 0.12);
+    box-shadow: 0 8px 20px -12px rgba(0, 213, 255, 0.45);
+  }
+}
+
+.tawarli-filter-btn:active {
+  transform: scale(0.96);
+}
+
+/* Social Text / Inline CTA Links */
+.tawarli-social-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: #a8b5c7;
+  transition:
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .tawarli-social-link:hover {
+    color: #00d5ff;
+    transform: translateY(-1px);
+  }
+}
+
+/* Social Media Official Icon Buttons */
+.tawarli-social-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.625rem;
+  color: #a8b5c7;
+  background: rgba(6, 18, 37, 0.8);
+  border: 1px solid rgba(168, 181, 199, 0.2);
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 210ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 190ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-social-glyph {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-social-btn:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px #030712,
+    0 0 0 4px rgba(0, 213, 255, 0.78);
+}
+
+.tawarli-social-btn:active {
+  transform: scale(0.93);
+}
+
+@media (hover: hover) {
+  .tawarli-social-btn:hover {
+    transform: translateY(-2.5px) scale(1.06);
+  }
+
+  .tawarli-social-btn:hover .tawarli-social-glyph {
+    transform: scale(1.1) rotate(-3deg);
+  }
+
+  .tawarli-social-btn-facebook:hover {
+    color: #ffffff;
+    background: rgba(24, 119, 242, 0.22);
+    border-color: rgba(0, 213, 255, 0.8);
+    box-shadow:
+      0 10px 26px -10px rgba(24, 119, 242, 0.75),
+      0 0 18px -6px rgba(0, 213, 255, 0.55);
+  }
+
+  .tawarli-social-btn-instagram:hover {
+    color: #ffffff;
+    background: linear-gradient(135deg, rgba(131, 58, 180, 0.28) 0%, rgba(225, 48, 108, 0.26) 55%, rgba(8, 123, 255, 0.24) 100%);
+    border-color: rgba(0, 213, 255, 0.78);
+    box-shadow:
+      0 10px 26px -10px rgba(225, 48, 108, 0.55),
+      0 0 18px -6px rgba(0, 213, 255, 0.55);
+  }
+
+  .tawarli-social-btn-linkedin:hover {
+    color: #ffffff;
+    background: rgba(10, 102, 194, 0.26);
+    border-color: rgba(0, 213, 255, 0.82);
+    box-shadow:
+      0 10px 26px -10px rgba(10, 102, 194, 0.78),
+      0 0 18px -6px rgba(0, 213, 255, 0.58);
+  }
+}
+
+/* ============================================================
+   TAWARLI Lightweight Image Animation & Ambient Glow System
+   ============================================================ */
+
+@keyframes tawarli-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes tawarli-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.025);
+  }
+}
+
+@keyframes tawarli-modal-media {
+  from {
+    opacity: 0.4;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-tawarli-float {
+  animation: tawarli-float 8.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.tawarli-ambient-glow {
+  animation: tawarli-glow-breathe 7.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tawarli-ambient-glow-soft {
+  animation: tawarli-glow-breathe 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.tawarli-hero-parallax {
+  transform: perspective(1200px) rotateX(var(--px-ry, 0deg)) rotateY(var(--px-rx, 0deg))
+    translate3d(var(--px-tx, 0px), var(--px-ty, 0px), 0);
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.tawarli-service-card-3d {
+  transform: perspective(900px) rotateX(var(--sc-ry, 0deg)) rotateY(var(--sc-rx, 0deg))
+    translate3d(0, var(--sc-ty, 0px), 0);
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+@media (hover: hover) {
+  .tawarli-service-card-3d:hover {
+    --sc-ty: -4px;
+    border-color: rgba(0, 213, 255, 0.56);
+    box-shadow:
+      0 22px 48px -22px rgba(8, 123, 255, 0.52),
+      0 0 26px -10px rgba(0, 213, 255, 0.38),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* Scroll-reveal utility (compositor-only opacity + transform) */
+.tawarli-reveal {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+  transition:
+    opacity 680ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Project image frame with subtle glowing blue border and smooth zoom */
+.tawarli-project-media {
+  position: relative;
+  overflow: hidden;
+  background-color: #061225;
+  box-shadow: inset 0 0 0 1px rgba(168, 181, 199, 0.1);
+  transition: box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-project-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 213, 255, 0);
+  transition: box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tawarli-project-img {
+  transition:
+    transform 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+@media (hover: hover) {
+  .group:hover .tawarli-project-media::after {
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 213, 255, 0.55),
+      inset 0 0 28px -12px rgba(8, 123, 255, 0.5);
+  }
+
+  .group:hover .tawarli-project-img {
+    transform: scale(1.055);
+  }
+}
+
+.tawarli-modal-media-enter {
+  animation: tawarli-modal-media 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.tawarli-edge-glow {
+  box-shadow:
+    0 0 0 1px rgba(0, 213, 255, 0.28),
+    0 24px 64px -24px rgba(8, 123, 255, 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tawarli-float,
+  .tawarli-ambient-glow,
+  .tawarli-ambient-glow-soft,
+  .tawarli-modal-media-enter {
+    animation: none;
+  }
+  .tawarli-hero-parallax,
+  .tawarli-service-card-3d {
+    transform: none;
+    transition: none;
+  }
+  .tawarli-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  .tawarli-glass-interactive:hover,
+  .tawarli-btn-primary:hover,
+  .tawarli-btn-secondary:hover,
+  .tawarli-btn-whatsapp:hover,
+  .tawarli-btn-whatsapp-outline:hover,
+  .tawarli-icon-btn:hover,
+  .tawarli-icon-btn-whatsapp:hover,
+  .tawarli-filter-btn:hover,
+  .tawarli-social-link:hover,
+  .tawarli-social-btn:hover,
+  .tawarli-social-btn:hover .tawarli-social-glyph,
+  .group:hover .tawarli-project-img {
+    transform: none;
+  }
+  .tawarli-btn-primary::after,
+  .tawarli-btn-whatsapp::after {
+    display: none;
+  }
+  .tawarli-btn-primary,
+  .tawarli-btn-secondary,
+  .tawarli-btn-whatsapp,
+  .tawarli-btn-whatsapp-outline,
+  .tawarli-icon-btn,
+  .tawarli-icon-btn-whatsapp,
+  .tawarli-filter-btn,
+  .tawarli-lang-btn,
+  .tawarli-nav-link::after,
+  .tawarli-arrow,
+  .tawarli-social-btn,
+  .tawarli-social-glyph,
+  .tawarli-project-img {
+    transition-duration: 0.01ms !important;
+  }
+}

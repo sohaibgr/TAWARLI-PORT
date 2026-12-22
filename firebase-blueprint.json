@@ -1,0 +1,443 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator UID registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "SiteContentDoc": {
+      "title": "SiteContentDoc",
+      "description": "Published or draft structured website section content (homepage, contact, social, founder, about, process, why_choose, assets).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured section fields with multilingual strings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "status", "payload", "updatedAt", "updatedBy"]
+    },
+    "ServiceRecord": {
+      "title": "ServiceRecord",
+      "description": "Agency service item managed across EN, FR, and AR.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "order": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "locales": {
+          "type": "object",
+          "description": "Localized service copy keyed by en, fr, ar."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "index", "order", "status", "locales", "updatedAt", "updatedBy"]
+    },
+    "ProjectRecord": {
+      "title": "ProjectRecord",
+      "description": "Portfolio project with gallery images, categories, and multilingual descriptions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["websites", "marketing", "design", "ecommerce", "applications"]
+        },
+        "relatedService": {
+          "type": "string",
+          "enum": ["web", "marketing", "design", "media-buying", "ecommerce", "mobile", "digital-products"]
+        },
+        "order": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "imagePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "gallery": {
+          "type": "array",
+          "description": "Up to 12 gallery images with url and storagePath."
+        },
+        "technologies": {
+          "type": "array",
+          "description": "Up to 20 technologies or services used."
+        },
+        "liveUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "categoryLabel": {
+          "type": "object"
+        },
+        "title": {
+          "type": "object"
+        },
+        "shortDescription": {
+          "type": "object"
+        },
+        "overview": {
+          "type": "object"
+        },
+        "deliverables": {
+          "type": "object"
+        },
+        "imageAlt": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "isDemo",
+        "category",
+        "relatedService",
+        "order",
+        "image",
+        "technologies",
+        "categoryLabel",
+        "title",
+        "shortDescription",
+        "overview",
+        "deliverables",
+        "imageAlt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "QualificationRecord": {
+      "title": "QualificationRecord",
+      "description": "Academic degree text card without certificate images.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "icon": {
+          "type": "string",
+          "enum": ["accounting", "auditing", "startup"]
+        },
+        "order": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "levelLabel": {
+          "type": "object"
+        },
+        "titleAr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleEn": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleFr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "index", "icon", "order", "status", "levelLabel", "titleAr", "titleEn", "titleFr", "updatedAt", "updatedBy"]
+    },
+    "CertificationRecord": {
+      "title": "CertificationRecord",
+      "description": "Verified professional certificate with optional Firebase Storage image URL.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "organizationMark": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "titleAr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleEn": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleFr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "completionDate": {
+          "type": "object"
+        },
+        "holder": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "imagePath": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "order", "status", "organization", "organizationMark", "titleAr", "titleEn", "titleFr", "completionDate", "holder", "updatedAt", "updatedBy"]
+    },
+    "VentureRecord": {
+      "title": "VentureRecord",
+      "description": "Founder entrepreneurial initiative (e.g., TAWARLI, GR AUDITNA).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "icon": {
+          "type": "string",
+          "enum": ["tawarli", "audit"]
+        },
+        "order": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published"]
+        },
+        "roleLabel": {
+          "type": "object"
+        },
+        "ventureName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "ventureSubtitle": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "titleAr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleEn": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "titleFr": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "description": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["id", "index", "icon", "order", "status", "roleLabel", "ventureName", "titleAr", "titleEn", "titleFr", "description", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UID registry managed solely by the bootstrapped owner."
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContentDoc" },
+      "description": "Published public website section documents (homepage, about, why_choose, process, founder, contact, assets, nav_footer, portfolio_copy, services_copy)."
+    },
+    "/site_drafts/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContentDoc" },
+      "description": "Admin-only draft copies of website section documents before publishing."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceRecord" },
+      "description": "All 7 agency services with EN, FR, and AR localized content and draft/published status."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectRecord" },
+      "description": "Portfolio projects with gallery images, technologies, categories, and draft/published status."
+    },
+    "/qualifications/{qualificationId}": {
+      "schema": { "$ref": "#/entities/QualificationRecord" },
+      "description": "Founder academic qualifications displayed as text cards."
+    },
+    "/certifications/{certificationId}": {
+      "schema": { "$ref": "#/entities/CertificationRecord" },
+      "description": "Founder verified professional certificates with optional Storage image URL."
+    },
+    "/ventures/{ventureId}": {
+      "schema": { "$ref": "#/entities/VentureRecord" },
+      "description": "Founder entrepreneurial experience including TAWARLI and GR AUDITNA."
+    }
+  }
+}

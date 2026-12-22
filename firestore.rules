@@ -1,0 +1,590 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'sohaibgourayi@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerEmail()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isStatus(val) {
+      return val is string && (val == 'draft' || val == 'published');
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isSafeMediaUrl(val) {
+      return val is string
+        && val.size() <= 1200
+        && (
+          val == ''
+          || val.matches('^https://.+')
+          || val.matches('^/assets/.+')
+          || val.matches('^/src/assets/.+')
+        );
+    }
+
+    function isSafeExternalUrl(val) {
+      return val is string
+        && val.size() <= 600
+        && (
+          val == ''
+          || val.matches('^https://.+')
+          || val.matches('^http://.+')
+        );
+    }
+
+    function isLocaleText(obj, maxLen) {
+      return obj is map
+        && obj.keys().hasAll(['en', 'fr', 'ar'])
+        && obj.keys().hasOnly(['en', 'fr', 'ar'])
+        && isBoundedStr(obj.en, 0, maxLen)
+        && isBoundedStr(obj.fr, 0, maxLen)
+        && isBoundedStr(obj.ar, 0, maxLen);
+    }
+
+    function isStringList(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || isBoundedStr(arr[0], 0, 160));
+    }
+
+    function isLocaleStringList(obj, maxItems) {
+      return obj is map
+        && obj.keys().hasAll(['en', 'fr', 'ar'])
+        && obj.keys().hasOnly(['en', 'fr', 'ar'])
+        && isStringList(obj.en, maxItems)
+        && isStringList(obj.fr, maxItems)
+        && isStringList(obj.ar, maxItems);
+    }
+
+    function isGalleryList(arr) {
+      return arr is list
+        && arr.size() <= 12
+        && (
+          arr.size() == 0
+          || (
+            arr[0] is map
+            && arr[0].keys().hasAll(['url', 'path', 'alt'])
+            && arr[0].keys().hasOnly(['url', 'path', 'alt'])
+            && isSafeMediaUrl(arr[0].url)
+            && isBoundedStr(arr[0].path, 0, 500)
+            && isBoundedStr(arr[0].alt, 0, 240)
+          )
+        );
+    }
+
+    function isValidAuditFields(data, docId) {
+      return data.id == docId
+        && isValidId(data.id)
+        && isStatus(data.status)
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && isBoundedStr(data.email, 3, 200)
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && (data.role == 'owner' || data.role == 'admin')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteContent(data, docId) {
+      return data.keys().hasAll(['id', 'status', 'payload', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'status', 'payload', 'createdAt', 'updatedAt', 'updatedBy'])
+        && isValidAuditFields(data, docId)
+        && data.payload is map
+        && data.payload.size() <= 60;
+    }
+
+    function isValidServiceLocale(obj) {
+      return obj is map
+        && obj.keys().hasAll([
+          'title',
+          'description',
+          'deliverables',
+          'detailsOverview',
+          'technologies',
+          'idealFor'
+        ])
+        && obj.keys().hasOnly([
+          'title',
+          'description',
+          'deliverables',
+          'detailsOverview',
+          'technologies',
+          'idealFor'
+        ])
+        && isBoundedStr(obj.title, 1, 140)
+        && isBoundedStr(obj.description, 0, 600)
+        && isStringList(obj.deliverables, 12)
+        && isBoundedStr(obj.detailsOverview, 0, 1500)
+        && isStringList(obj.technologies, 16)
+        && isStringList(obj.idealFor, 12);
+    }
+
+    function isValidService(data, docId) {
+      return data.keys().hasAll(['id', 'index', 'order', 'status', 'locales', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['id', 'index', 'order', 'status', 'locales', 'createdAt', 'updatedAt', 'updatedBy'])
+        && isValidAuditFields(data, docId)
+        && isBoundedStr(data.index, 1, 8)
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 100
+        && data.locales is map
+        && data.locales.keys().hasAll(['en', 'fr', 'ar'])
+        && data.locales.keys().hasOnly(['en', 'fr', 'ar'])
+        && isValidServiceLocale(data.locales.en)
+        && isValidServiceLocale(data.locales.fr)
+        && isValidServiceLocale(data.locales.ar);
+    }
+
+    function isValidProject(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'status',
+          'isDemo',
+          'category',
+          'relatedService',
+          'order',
+          'image',
+          'technologies',
+          'categoryLabel',
+          'title',
+          'shortDescription',
+          'overview',
+          'deliverables',
+          'imageAlt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'status',
+          'isDemo',
+          'category',
+          'relatedService',
+          'order',
+          'image',
+          'imagePath',
+          'gallery',
+          'technologies',
+          'liveUrl',
+          'categoryLabel',
+          'title',
+          'shortDescription',
+          'overview',
+          'deliverables',
+          'imageAlt',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isValidAuditFields(data, docId)
+        && data.isDemo is bool
+        && data.category in ['websites', 'marketing', 'design', 'ecommerce', 'applications']
+        && data.relatedService in ['web', 'marketing', 'design', 'media-buying', 'ecommerce', 'mobile', 'digital-products']
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 500
+        && isSafeMediaUrl(data.image)
+        && (!('imagePath' in data) || isBoundedStr(data.imagePath, 0, 500))
+        && (!('gallery' in data) || isGalleryList(data.gallery))
+        && isStringList(data.technologies, 20)
+        && (!('liveUrl' in data) || isSafeExternalUrl(data.liveUrl))
+        && isLocaleText(data.categoryLabel, 80)
+        && isLocaleText(data.title, 180)
+        && isLocaleText(data.shortDescription, 500)
+        && isLocaleText(data.overview, 2000)
+        && isLocaleStringList(data.deliverables, 16)
+        && isLocaleText(data.imageAlt, 280);
+    }
+
+    function isValidQualification(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'index',
+          'icon',
+          'order',
+          'status',
+          'levelLabel',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'index',
+          'icon',
+          'order',
+          'status',
+          'levelLabel',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isValidAuditFields(data, docId)
+        && isBoundedStr(data.index, 1, 8)
+        && data.icon in ['accounting', 'auditing', 'startup']
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 100
+        && isLocaleText(data.levelLabel, 60)
+        && isBoundedStr(data.titleAr, 1, 240)
+        && isBoundedStr(data.titleEn, 1, 240)
+        && isBoundedStr(data.titleFr, 1, 240);
+    }
+
+    function isValidCertification(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'order',
+          'status',
+          'organization',
+          'organizationMark',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'completionDate',
+          'holder',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'order',
+          'status',
+          'organization',
+          'organizationMark',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'completionDate',
+          'holder',
+          'image',
+          'imagePath',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isValidAuditFields(data, docId)
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 100
+        && isBoundedStr(data.organization, 1, 200)
+        && isBoundedStr(data.organizationMark, 1, 40)
+        && isBoundedStr(data.titleAr, 1, 240)
+        && isBoundedStr(data.titleEn, 1, 240)
+        && isBoundedStr(data.titleFr, 1, 240)
+        && isLocaleText(data.completionDate, 80)
+        && isBoundedStr(data.holder, 1, 200)
+        && (!('image' in data) || isSafeMediaUrl(data.image))
+        && (!('imagePath' in data) || isBoundedStr(data.imagePath, 0, 500));
+    }
+
+    function isValidVenture(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'index',
+          'icon',
+          'order',
+          'status',
+          'roleLabel',
+          'ventureName',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'description',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'index',
+          'icon',
+          'order',
+          'status',
+          'roleLabel',
+          'ventureName',
+          'ventureSubtitle',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'description',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isValidAuditFields(data, docId)
+        && isBoundedStr(data.index, 1, 8)
+        && data.icon in ['tawarli', 'audit']
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 100
+        && isLocaleText(data.roleLabel, 80)
+        && isBoundedStr(data.ventureName, 1, 120)
+        && (!('ventureSubtitle' in data) || isBoundedStr(data.ventureSubtitle, 0, 180))
+        && isBoundedStr(data.titleAr, 1, 240)
+        && isBoundedStr(data.titleEn, 1, 240)
+        && isBoundedStr(data.titleFr, 1, 240)
+        && isLocaleText(data.description, 1000);
+    }
+
+    // ---------- Collection Rules ----------
+
+    // 1. Authorized admin UID registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwnerEmail() || (isVerifiedUser() && request.auth.uid == uid));
+      allow list: if isOwnerEmail();
+      allow create: if isOwnerEmail() && isValidId(uid) && isValidAdminUser(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if isOwnerEmail()
+        && isValidId(uid)
+        && isValidAdminUser(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isOwnerEmail() && isValidId(uid);
+    }
+
+    // 2. Published public website section content
+    match /site_content/{docId} {
+      allow get: if isValidId(docId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payload', 'updatedAt', 'updatedBy']);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 3. Admin-only draft copies of website section content
+    match /site_drafts/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'payload', 'updatedAt', 'updatedBy']);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 4. Agency services (7 disciplines)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(serviceId)
+        && isValidService(incoming(), serviceId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(serviceId)
+        && isValidService(incoming(), serviceId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['index', 'order', 'status', 'locales', 'updatedAt', 'updatedBy']);
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // 5. Portfolio projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'isDemo',
+          'category',
+          'relatedService',
+          'order',
+          'image',
+          'imagePath',
+          'gallery',
+          'technologies',
+          'liveUrl',
+          'categoryLabel',
+          'title',
+          'shortDescription',
+          'overview',
+          'deliverables',
+          'imageAlt',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    // 6. Academic qualifications (text cards only, no image fields)
+    match /qualifications/{qualificationId} {
+      allow get: if isValidId(qualificationId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(qualificationId)
+        && isValidQualification(incoming(), qualificationId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(qualificationId)
+        && isValidQualification(incoming(), qualificationId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'index',
+          'icon',
+          'order',
+          'status',
+          'levelLabel',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if isAdmin() && isValidId(qualificationId);
+    }
+
+    // 7. Professional certificates
+    match /certifications/{certificationId} {
+      allow get: if isValidId(certificationId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(certificationId)
+        && isValidCertification(incoming(), certificationId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(certificationId)
+        && isValidCertification(incoming(), certificationId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'order',
+          'status',
+          'organization',
+          'organizationMark',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'completionDate',
+          'holder',
+          'image',
+          'imagePath',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if isAdmin() && isValidId(certificationId);
+    }
+
+    // 8. Entrepreneurial experience (TAWARLI, GR AUDITNA, etc.)
+    match /ventures/{ventureId} {
+      allow get: if isValidId(ventureId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(ventureId)
+        && isValidVenture(incoming(), ventureId)
+        && isAdmin()
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isVerifiedUser()
+        && isValidId(ventureId)
+        && isValidVenture(incoming(), ventureId)
+        && isAdmin()
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'index',
+          'icon',
+          'order',
+          'status',
+          'roleLabel',
+          'ventureName',
+          'ventureSubtitle',
+          'titleAr',
+          'titleEn',
+          'titleFr',
+          'description',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if isAdmin() && isValidId(ventureId);
+    }
+  }
+}

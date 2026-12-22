@@ -1,0 +1,48 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwnerAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sohaibgourayi@gmail.com';
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|avif)');
+    }
+
+    // Public read access for published portfolio, founder, certificate, and brand media
+    match /projects/{projectId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isOwnerAdmin() && isValidImageUpload();
+      allow delete: if isOwnerAdmin();
+    }
+
+    match /founder/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isOwnerAdmin() && isValidImageUpload();
+      allow delete: if isOwnerAdmin();
+    }
+
+    match /certificates/{certId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isOwnerAdmin() && isValidImageUpload();
+      allow delete: if isOwnerAdmin();
+    }
+
+    match /assets/{slot}/{fileName} {
+      allow read: if true;
+      allow create, update: if isOwnerAdmin() && isValidImageUpload();
+      allow delete: if isOwnerAdmin();
+    }
+
+    // Deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

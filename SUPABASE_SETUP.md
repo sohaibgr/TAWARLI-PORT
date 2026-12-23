@@ -35,23 +35,34 @@ VITE_SUPABASE_PUBLISHABLE_KEY="YOUR_SUPABASE_PUBLISHABLE_KEY"
 
 ---
 
-## 3. Configure Google Sign-In in Supabase Auth
-1. Go to **Authentication → Providers → Google** and toggle it **On**.
-2. Paste your Google OAuth **Client ID** and **Client Secret** (from Google Cloud Console).
-   - Add the Supabase callback URL shown on that screen (`https://<project-ref>.supabase.co/auth/v1/callback`) to your Google OAuth Authorized Redirect URIs.
-3. Go to **Authentication → URL Configuration**:
-   - Set **Site URL** to your primary app URL.
-   - Under **Redirect URLs**, add every origin where you sign in (with `/#admin`):
-     - `http://localhost:3000/#admin`
-     - `https://<your-preview-or-production-domain>/#admin`
+## 3. Provision the Owner Account (Email & Password)
+There is intentionally **no public Sign-Up form** and **no password or `service_role` key** in frontend code. Create the owner account securely inside Supabase Dashboard:
 
-The client uses **PKCE** (`flowType: 'pkce'`) so Google OAuth returns with `?code=...#admin` without overwriting the `#admin` hash fragment.
+1. Open **Supabase Dashboard → Authentication → Sign In / Providers**.
+   - Ensure **Email** provider is **Enabled**.
+   - Disable **Allow new users to sign up** (under **Authentication → Sign In / Providers** or **User Signups**) so strangers cannot self-register.
+2. Open **Authentication → Users → Add user → Create new user**.
+   - **Email**: `sohaibgourayi@gmail.com`
+   - **Password**: choose a strong unique password (store it in your password manager)
+   - Check **Auto Confirm User** (`email_confirmed_at` is required by PostgreSQL RLS policies)
+   - Click **Create user**.
+3. *(Optional — register explicit owner row in `public.admins`)* Run this once in **SQL Editor**:
+
+```sql
+INSERT INTO public.admins (uid, email, role)
+SELECT id, email, 'owner'
+FROM auth.users
+WHERE lower(email) = 'sohaibgourayi@gmail.com'
+ON CONFLICT (uid) DO UPDATE SET role = 'owner';
+```
+
+To rotate/reset your password later, use **Authentication → Users → `sohaibgourayi@gmail.com`**.
 
 ---
 
 ## 4. Verify End-to-End After Adding Env Vars
 1. Restart the app so Vite picks up `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
-2. Open `/#admin` and sign in with Google using **`sohaibgourayi@gmail.com`**.
+2. Open `/#admin` and sign in with `sohaibgourayi@gmail.com` and the password you set in Supabase.
 3. On the **Overview** tab, click **Import Website Defaults**.
 4. Test draft saving, publishing, unpublishing, deletion, and uploading an image into `tawarli-media`.
 5. Confirm that drafts are **not** visible on the public website while logged out, and published changes are visible.

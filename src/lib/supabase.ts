@@ -54,10 +54,9 @@ export const supabaseProjectUrl = isSupabaseConfigured ? rawUrl : '';
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawPublicKey, {
       auth: {
-        flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: false,
       },
     })
   : null;

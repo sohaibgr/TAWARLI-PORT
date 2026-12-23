@@ -867,19 +867,7 @@ export async function checkIsAdminUser(
   emailVerified: boolean
 ): Promise<boolean> {
   if (!emailVerified || !uid) return false;
-  if (email?.toLowerCase() === PRIMARY_OWNER_EMAIL) return true;
-  if (!supabase) return false;
-  try {
-    const { data, error } = await supabase
-      .from('admins')
-      .select('uid')
-      .eq('uid', uid)
-      .maybeSingle();
-    if (error) return false;
-    return Boolean(data);
-  } catch {
-    return false;
-  }
+  return email?.toLowerCase() === PRIMARY_OWNER_EMAIL;
 }
 
 // ---------- Site Content Draft / Publish / Unpublish ----------

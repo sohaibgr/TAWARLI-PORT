@@ -1,12 +1,18 @@
+import { type FormEvent, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Eye,
+  EyeOff,
   Loader2,
+  Lock,
   LogOut,
+  Mail,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { PRIMARY_OWNER_EMAIL } from '../../lib/supabase';
 import { TawarliLogo } from '../TawarliLogo';
 
 interface AdminLoginProps {
@@ -20,12 +26,23 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
     user,
     isAdmin,
     checkingAdmin,
+    signingIn,
     authError,
-    signInWithGoogle,
+    signInWithPassword,
     signOutUser,
+    clearAuthError,
   } = useAuth();
 
+  const [email, setEmail] = useState(PRIMARY_OWNER_EMAIL);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
   const isUnauthorizedUser = authReady && !checkingAdmin && user && !isAdmin;
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void signInWithPassword(email, password);
+  };
 
   return (
     <div className="min-h-screen bg-[#030712] text-white flex flex-col items-center justify-center p-5 relative overflow-x-clip">
@@ -47,8 +64,8 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
           </h1>
           <p className="mt-2 text-sm text-[#A8B5C7] leading-relaxed">
             {isUnauthorizedUser
-              ? 'Your signed-in Google account is not authorized as an administrator for this website.'
-              : 'Authenticate with your authorized Google account via Supabase Auth. Permissions are enforced server-side by PostgreSQL Row Level Security (RLS).'}
+              ? 'This account is not authorized to access the TAWARLI Admin Dashboard.'
+              : 'Sign in with your verified owner email and password via Supabase Auth. Permissions are enforced server-side by PostgreSQL Row Level Security (RLS).'}
           </p>
         </div>
 
@@ -63,8 +80,7 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
               <code className="font-mono text-white">VITE_SUPABASE_PUBLISHABLE_KEY</code>{' '}
               (or legacy <code className="font-mono text-white">VITE_SUPABASE_ANON_KEY</code>) to
               your environment variables. See{' '}
-              <code className="font-mono text-white">SUPABASE_SETUP.md</code> for where to find them
-              in Supabase Dashboard.
+              <code className="font-mono text-white">SUPABASE_SETUP.md</code> for setup steps.
             </p>
           </div>
         )}
@@ -83,7 +99,7 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
                 <p className="mt-1 text-red-100/90 break-all">{user?.email || 'Unknown email'}</p>
                 {user && !user.emailVerified && (
                   <p className="mt-1.5 text-xs text-amber-200">
-                    Your email address is not verified. Verified email is strictly required.
+                    Your email address is not confirmed. Confirmed email is strictly required.
                   </p>
                 )}
               </div>
@@ -99,7 +115,7 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
             </button>
           </div>
         ) : (
-          <div className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {authError && (
               <div
                 role="alert"
@@ -110,37 +126,87 @@ export function AdminLogin({ onBackToSite }: AdminLoginProps) {
               </div>
             )}
 
+            <div className="space-y-1.5">
+              <label htmlFor="admin-email" className="block text-xs font-medium text-[#A8B5C7]">
+                Owner Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[#A8B5C7] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  dir="ltr"
+                  disabled={!configured || signingIn}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (authError) clearAuthError();
+                  }}
+                  placeholder={PRIMARY_OWNER_EMAIL}
+                  className="w-full min-h-[46px] ps-10 pe-3.5 py-2.5 rounded-lg bg-[#030712]/85 border border-white/[0.14] text-sm text-white placeholder:text-[#A8B5C7]/45 transition-colors focus:outline-none focus:border-[#00D5FF]/70 focus:ring-2 focus:ring-[#00D5FF]/25 disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="admin-password" className="block text-xs font-medium text-[#A8B5C7]">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-[#A8B5C7] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  dir="ltr"
+                  disabled={!configured || signingIn}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (authError) clearAuthError();
+                  }}
+                  placeholder="Enter your password"
+                  className="w-full min-h-[46px] ps-10 pe-11 py-2.5 rounded-lg bg-[#030712]/85 border border-white/[0.14] text-sm text-white placeholder:text-[#A8B5C7]/45 transition-colors focus:outline-none focus:border-[#00D5FF]/70 focus:ring-2 focus:ring-[#00D5FF]/25 disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={!configured || signingIn}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-[#A8B5C7] hover:text-[#00D5FF] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
             <button
-              type="button"
-              disabled={!configured}
-              onClick={() => void signInWithGoogle()}
-              className="tawarli-btn-primary w-full min-h-[48px] px-5 py-3 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              type="submit"
+              disabled={!configured || signingIn}
+              className="tawarli-btn-primary w-full min-h-[48px] px-5 py-3 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed mt-2"
             >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#ffffff"
-                  d="M21.8 12.23c0-.68-.06-1.36-.18-2.02H12v3.83h5.5a4.71 4.71 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.46Z"
-                />
-                <path
-                  fill="#d7efff"
-                  d="M12 22c2.75 0 5.06-.91 6.75-2.46l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.66 0-4.91-1.79-5.71-4.2H2.88v2.64A10 10 0 0 0 12 22Z"
-                />
-                <path
-                  fill="#b5e3ff"
-                  d="M6.29 13.76a6 6 0 0 1 0-3.52V7.6H2.88a10 10 0 0 0 0 8.8l3.41-2.64Z"
-                />
-                <path
-                  fill="#ffffff"
-                  d="M12 6.04c1.5 0 2.84.52 3.9 1.52l2.92-2.92C17.05 2.98 14.75 2 12 2a10 10 0 0 0-9.12 5.6l3.41 2.64C7.09 7.83 9.34 6.04 12 6.04Z"
-                />
-              </svg>
-              <span>Continue with Google</span>
+              {signingIn ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Sign In</span>
+                </>
+              )}
             </button>
 
-            <p className="text-[11px] text-center text-[#A8B5C7]/80 leading-relaxed">
-              No passwords or service role keys are stored in frontend code. Only verified administrator accounts can access or modify CMS data.
+            <p className="text-[11px] text-center text-[#A8B5C7]/80 leading-relaxed pt-1">
+              Public sign-ups are disabled. No passwords or service role keys are stored in frontend code.
             </p>
-          </div>
+          </form>
         )}
 
         <div className="mt-7 pt-5 border-t border-white/[0.08] flex justify-center">

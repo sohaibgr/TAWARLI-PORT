@@ -377,18 +377,16 @@ export function AdminDashboard({ onBackToSite, onCmsPublished }: AdminDashboardP
 
                   <div>
                     <h3 className="font-display font-semibold text-white mb-1">
-                      2. Supabase Auth (Google Sign-In)
+                      2. Supabase Auth (Email & Password — Owner Only)
                     </h3>
                     <p>
-                      Only the verified Google account{' '}
-                      <strong className="text-white">{user.email}</strong> (or user IDs added by the
-                      owner in <code className="text-white">public.admins</code>) can access admin
-                      operations. Under <em>Authentication → URL Configuration → Redirect URLs</em>,
-                      include{' '}
-                      <code className="text-[#00D5FF] font-mono break-all">
-                        {`${window.location.origin}${window.location.pathname}#admin`}
-                      </code>
-                      .
+                      Only the confirmed owner account{' '}
+                      <strong className="text-white">{user.email}</strong> can access the admin
+                      dashboard. Manage or reset the owner password directly in{' '}
+                      <em>Supabase Dashboard → Authentication → Users</em>. Public sign-ups should
+                      remain disabled under <em>Authentication → Sign In / Providers</em>. All
+                      existing <code className="text-white">public.admins</code> and RLS policies
+                      remain fully enforced on the database server.
                     </p>
                   </div>
 

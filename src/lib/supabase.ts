@@ -51,12 +51,72 @@ export const isSupabaseConfigured =
   isValidSupabaseUrl(rawUrl) && isValidSupabasePublicKey(rawPublicKey);
 export const supabaseProjectUrl = isSupabaseConfigured ? rawUrl : '';
 
+export function decodeJwtRole(token: string | null | undefined): string {
+  if (!token) return 'none';
+  const parts = token.split('.');
+  if (parts.length !== 3) return 'non-jwt';
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const decoded = JSON.parse(atob(padded)) as { role?: unknown };
+    return typeof decoded.role === 'string' ? decoded.role : 'missing';
+  } catch {
+    return 'unparseable';
+  }
+}
+
+function createDiagnosticFetch(publicKey: string): typeof fetch {
+  return async (input, init) => {
+    const urlStr =
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+
+    if (urlStr.includes('/rest/v1/')) {
+      const headers = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined)
+      );
+      const authHeader = headers.get('Authorization') ?? '';
+      const bearer = authHeader.toLowerCase().startsWith('bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+      const hasBearer = Boolean(bearer);
+      const usesFallbackPublicKey = hasBearer && bearer === publicKey;
+      const jwtRole = usesFallbackPublicKey ? 'anon-fallback-key' : decodeJwtRole(bearer);
+
+      let pathLabel = '/rest/v1/';
+      try {
+        pathLabel = new URL(urlStr).pathname;
+      } catch {
+        // Keep generic label.
+      }
+
+      const logPayload = {
+        method: init?.method ?? (input instanceof Request ? input.method : 'GET'),
+        path: pathLabel,
+        hasAuthorizationHeader: Boolean(authHeader),
+        hasBearerToken: hasBearer,
+        usesFallbackPublicKey,
+        jwtRole,
+      };
+      if (usesFallbackPublicKey || !hasBearer) {
+        console.warn('[TAWARLI Supabase REST]', logPayload);
+      } else {
+        console.info('[TAWARLI Supabase REST]', logPayload);
+      }
+    }
+
+    return fetch(input, init);
+  };
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawPublicKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+      },
+      global: {
+        fetch: createDiagnosticFetch(rawPublicKey),
       },
     })
   : null;

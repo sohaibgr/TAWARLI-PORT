@@ -6,7 +6,9 @@ import {
 } from '../data/founder';
 import { PROJECTS } from '../data/projects';
 import { TRANSLATIONS } from '../data/translations';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  decodeJwtRole,
   PRIMARY_OWNER_EMAIL,
   requireSupabaseClient,
   supabase,
@@ -145,45 +147,105 @@ function formatSupabaseError(
   );
 }
 
-const TOKEN_REFRESH_BUFFER_SECONDS = 30;
-let pendingSessionRefresh: Promise<string> | null = null;
+// Must exceed @supabase/auth-js EXPIRY_MARGIN_MS (90s) so PostgREST fetchWithAuth
+// never races into a silent fallback refresh while admin queries execute.
+const TOKEN_REFRESH_BUFFER_SECONDS = 120;
 
-function validateOwnerSessionUser(user: {
-  id?: string;
-  email?: string | null;
-  email_confirmed_at?: string | null;
-} | null | undefined): string {
-  const uid = user?.id?.trim() ?? '';
-  const email = user?.email?.trim().toLowerCase() ?? '';
+interface AdminSessionContext {
+  client: SupabaseClient;
+  uid: string;
+  accessToken: string;
+  authHeader: string;
+}
+
+let pendingSessionRefresh: Promise<AdminSessionContext> | null = null;
+
+function validateOwnerSession(
+  session: {
+    access_token?: string | null;
+    expires_at?: number | null;
+    user?: {
+      id?: string;
+      email?: string | null;
+      email_confirmed_at?: string | null;
+    } | null;
+  } | null | undefined,
+  context: string,
+  refreshed: boolean
+): AdminSessionContext {
+  const client = requireSupabaseClient();
+  const accessToken = session?.access_token?.trim() ?? '';
+  const uid = session?.user?.id?.trim() ?? '';
+  const email = session?.user?.email?.trim().toLowerCase() ?? '';
+  const jwtRole = decodeJwtRole(accessToken);
+  const expiresInSeconds =
+    typeof session?.expires_at === 'number'
+      ? session.expires_at - Math.floor(Date.now() / 1000)
+      : null;
+
+  console.info('[TAWARLI Admin Session]', {
+    context,
+    userId: uid || null,
+    hasAccessToken: Boolean(accessToken),
+    jwtRole,
+    expiresInSeconds,
+    refreshed,
+    isSingletonClient: client === supabase,
+  });
+
+  if (!accessToken) {
+    throw new Error('Your authenticated session is missing an access token. Please sign in again.');
+  }
+  if (jwtRole !== 'authenticated') {
+    throw new Error(
+      `Active session token does not carry the "authenticated" role (detected: ${jwtRole}). Please sign out and sign in again.`
+    );
+  }
   if (!uid) {
     throw new Error('Your authenticated session is missing a user ID. Please sign in again.');
   }
-  if (!user?.email_confirmed_at) {
+  if (!session?.user?.email_confirmed_at) {
     throw new Error('Your email address must be confirmed in Supabase before accessing the admin dashboard.');
   }
   if (email !== PRIMARY_OWNER_EMAIL) {
     throw new Error('Access is restricted to the authorized TAWARLI owner account.');
   }
-  return uid;
+
+  return {
+    client,
+    uid,
+    accessToken,
+    authHeader: `Bearer ${accessToken}`,
+  };
 }
 
-async function refreshAdminSessionUid(): Promise<string> {
+async function refreshAdminSession(context: string): Promise<AdminSessionContext> {
   const client = requireSupabaseClient();
   const { data, error } = await client.auth.refreshSession();
   if (error || !data.session?.access_token) {
+    console.warn('[TAWARLI Admin Session] refresh failed', {
+      context,
+      hasSession: Boolean(data?.session),
+      hasAccessToken: Boolean(data?.session?.access_token),
+      errorMessage: error?.message ?? 'Missing session after refresh',
+    });
     throw new Error(
       error?.message
         ? `Unable to refresh your admin session: ${error.message}. Please sign in again.`
         : 'Your admin session expired. Please sign in again.'
     );
   }
-  return validateOwnerSessionUser(data.session.user);
+  return validateOwnerSession(data.session, context, true);
 }
 
-async function requireAdminSessionUid(): Promise<string> {
+async function requireAdminSession(context: string): Promise<AdminSessionContext> {
   const client = requireSupabaseClient();
   const { data, error } = await client.auth.getSession();
   if (error) {
+    console.warn('[TAWARLI Admin Session] getSession failed', {
+      context,
+      errorMessage: error.message,
+    });
     throw new Error(`Unable to read your active admin session: ${error.message}`);
   }
 
@@ -194,15 +256,21 @@ async function requireAdminSessionUid(): Promise<string> {
     session.expires_at <= nowSeconds + TOKEN_REFRESH_BUFFER_SECONDS;
 
   if (!session?.access_token || isExpiredOrExpiring) {
+    console.info('[TAWARLI Admin Session] refreshing before query', {
+      context,
+      userId: session?.user?.id ?? null,
+      hasAccessToken: Boolean(session?.access_token),
+      isExpiredOrExpiring,
+    });
     if (!pendingSessionRefresh) {
-      pendingSessionRefresh = refreshAdminSessionUid().finally(() => {
+      pendingSessionRefresh = refreshAdminSession(context).finally(() => {
         pendingSessionRefresh = null;
       });
     }
     return pendingSessionRefresh;
   }
 
-  return validateOwnerSessionUser(session.user);
+  return validateOwnerSession(session, context, false);
 }
 
 // ---------- PostgreSQL Row Types & Mappers (snake_case <-> camelCase) ----------
@@ -867,16 +935,20 @@ export async function loadPublishedCmsSnapshot(): Promise<CmsSnapshotData> {
 // ---------- Admin Reader (Drafts + Published) ----------
 
 export async function loadAdminCmsSnapshot(): Promise<AdminCmsSnapshot> {
-  // Ensure the Supabase client holds a fresh, verified owner JWT before querying admin-only tables (site_drafts).
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  // Ensure we hold a fresh, verified owner JWT and attach it explicitly to every admin query
+  // so PostgREST can never fall back to the anon/publishable key.
+  const { client, authHeader } = await requireAdminSession('loadAdminCmsSnapshot');
 
   const fetchAll = async <TRow,>(
     table: string,
     maxRows: number,
     orderBy?: string
   ): Promise<TRow[]> => {
-    let query = client.from(table).select('*').limit(maxRows);
+    let query = client
+      .from(table)
+      .select('*')
+      .setHeader('Authorization', authHeader)
+      .limit(maxRows);
     if (orderBy) {
       query = query.order(orderBy, { ascending: true });
     }
@@ -946,13 +1018,14 @@ export async function checkIsAdminUser(
 async function writeSiteDraftRow<K extends SiteContentDocId>(
   docId: K,
   payload: SiteContentDocMap[K],
-  uid: string
+  session: AdminSessionContext
 ): Promise<void> {
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = session;
 
   const { data: existing, error: selectError } = await client
     .from('site_drafts')
     .select('id')
+    .setHeader('Authorization', authHeader)
     .eq('id', docId)
     .maybeSingle();
 
@@ -968,6 +1041,7 @@ async function writeSiteDraftRow<K extends SiteContentDocId>(
         payload,
         updated_by: uid,
       })
+      .setHeader('Authorization', authHeader)
       .eq('id', docId)
       .select('id')
       .single();
@@ -986,6 +1060,7 @@ async function writeSiteDraftRow<K extends SiteContentDocId>(
       payload,
       updated_by: uid,
     })
+    .setHeader('Authorization', authHeader)
     .select('id')
     .single();
 
@@ -998,16 +1073,16 @@ export async function saveSiteContentDraft<K extends SiteContentDocId>(
   docId: K,
   payload: SiteContentDocMap[K]
 ): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  await writeSiteDraftRow(docId, payload, uid);
+  const session = await requireAdminSession(`saveSiteContentDraft:${docId}`);
+  await writeSiteDraftRow(docId, payload, session);
 }
 
-async function publishSiteContentWithUid<K extends SiteContentDocId>(
+async function publishSiteContentWithSession<K extends SiteContentDocId>(
   docId: K,
   payload: SiteContentDocMap[K],
-  uid: string
+  session: AdminSessionContext
 ): Promise<void> {
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = session;
   const { error } = await client
     .from('site_content')
     .upsert(
@@ -1019,29 +1094,30 @@ async function publishSiteContentWithUid<K extends SiteContentDocId>(
       },
       { onConflict: 'id' }
     )
+    .setHeader('Authorization', authHeader)
     .select('id')
     .single();
   if (error) {
     throw formatSupabaseError(error, 'site_content', 'upsert');
   }
-  // Keep draft copy synced on publish using the same verified session UID.
-  await writeSiteDraftRow(docId, payload, uid);
+  // Keep draft copy synced on publish using the same verified session.
+  await writeSiteDraftRow(docId, payload, session);
 }
 
 export async function publishSiteContent<K extends SiteContentDocId>(
   docId: K,
   payload: SiteContentDocMap[K]
 ): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  await publishSiteContentWithUid(docId, payload, uid);
+  const session = await requireAdminSession(`publishSiteContent:${docId}`);
+  await publishSiteContentWithSession(docId, payload, session);
 }
 
 export async function unpublishSiteContent(docId: SiteContentDocId): Promise<boolean> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession(`unpublishSiteContent:${docId}`);
   const { data, error } = await client
     .from('site_content')
     .update({ status: 'draft', updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', docId)
     .select('id');
   if (error) {
@@ -1053,8 +1129,7 @@ export async function unpublishSiteContent(docId: SiteContentDocId): Promise<boo
 // ---------- Services CRUD ----------
 
 export async function saveServiceRecord(record: CmsServiceRecord): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('saveServiceRecord');
   const id = makeSafeSlug(record.id, 'service') as ServiceId;
 
   const cleanLocale = (loc: CmsServiceRecord['locales'][Language]) => ({
@@ -1066,21 +1141,24 @@ export async function saveServiceRecord(record: CmsServiceRecord): Promise<void>
     idealFor: sanitizeStringList(loc.idealFor, 12),
   });
 
-  const { error } = await client.from('services').upsert(
-    {
-      id,
-      index: clampStr(record.index, 8) || '01',
-      sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
-      status: record.status as CmsStatus,
-      locales: {
-        en: cleanLocale(record.locales.en),
-        fr: cleanLocale(record.locales.fr),
-        ar: cleanLocale(record.locales.ar),
+  const { error } = await client
+    .from('services')
+    .upsert(
+      {
+        id,
+        index: clampStr(record.index, 8) || '01',
+        sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
+        status: record.status as CmsStatus,
+        locales: {
+          en: cleanLocale(record.locales.en),
+          fr: cleanLocale(record.locales.fr),
+          ar: cleanLocale(record.locales.ar),
+        },
+        updated_by: uid,
       },
-      updated_by: uid,
-    },
-    { onConflict: 'id' }
-  );
+      { onConflict: 'id' }
+    )
+    .setHeader('Authorization', authHeader);
 
   if (error) {
     throw formatSupabaseError(error, 'services', 'upsert');
@@ -1088,11 +1166,11 @@ export async function saveServiceRecord(record: CmsServiceRecord): Promise<void>
 }
 
 export async function setServiceStatus(id: string, status: CmsStatus): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('setServiceStatus');
   const { error } = await client
     .from('services')
     .update({ status, updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'services', 'update');
@@ -1100,9 +1178,12 @@ export async function setServiceStatus(id: string, status: CmsStatus): Promise<v
 }
 
 export async function deleteServiceRecord(id: string): Promise<void> {
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
-  const { error } = await client.from('services').delete().eq('id', id);
+  const { client, authHeader } = await requireAdminSession('deleteServiceRecord');
+  const { error } = await client
+    .from('services')
+    .delete()
+    .setHeader('Authorization', authHeader)
+    .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'services', 'delete');
   }
@@ -1111,8 +1192,7 @@ export async function deleteServiceRecord(id: string): Promise<void> {
 // ---------- Projects CRUD ----------
 
 export async function saveProjectRecord(record: CmsProjectRecord): Promise<string> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('saveProjectRecord');
   const id = makeSafeSlug(record.id || record.title.en, 'project');
 
   if (!isSafeMediaUrl(record.image)) {
@@ -1122,29 +1202,32 @@ export async function saveProjectRecord(record: CmsProjectRecord): Promise<strin
     throw new Error('Optional live project URL must start with https:// or http://.');
   }
 
-  const { error } = await client.from('projects').upsert(
-    {
-      id,
-      status: record.status,
-      is_demo: Boolean(record.isDemo),
-      category: record.category,
-      related_service: record.relatedService,
-      sort_order: Math.max(0, Math.min(500, Number(record.order) || 0)),
-      image: clampStr(record.image, 1200),
-      image_path: clampStr(record.imagePath, 500),
-      gallery: sanitizeGallery(record.gallery),
-      technologies: sanitizeStringList(record.technologies, 20),
-      live_url: clampStr(record.liveUrl, 600),
-      category_label: sanitizeLocaleText(record.categoryLabel, 80),
-      title: sanitizeLocaleText(record.title, 180),
-      short_description: sanitizeLocaleText(record.shortDescription, 500),
-      overview: sanitizeLocaleText(record.overview, 2000),
-      deliverables: sanitizeLocaleList(record.deliverables, 16),
-      image_alt: sanitizeLocaleText(record.imageAlt, 280),
-      updated_by: uid,
-    },
-    { onConflict: 'id' }
-  );
+  const { error } = await client
+    .from('projects')
+    .upsert(
+      {
+        id,
+        status: record.status,
+        is_demo: Boolean(record.isDemo),
+        category: record.category,
+        related_service: record.relatedService,
+        sort_order: Math.max(0, Math.min(500, Number(record.order) || 0)),
+        image: clampStr(record.image, 1200),
+        image_path: clampStr(record.imagePath, 500),
+        gallery: sanitizeGallery(record.gallery),
+        technologies: sanitizeStringList(record.technologies, 20),
+        live_url: clampStr(record.liveUrl, 600),
+        category_label: sanitizeLocaleText(record.categoryLabel, 80),
+        title: sanitizeLocaleText(record.title, 180),
+        short_description: sanitizeLocaleText(record.shortDescription, 500),
+        overview: sanitizeLocaleText(record.overview, 2000),
+        deliverables: sanitizeLocaleList(record.deliverables, 16),
+        image_alt: sanitizeLocaleText(record.imageAlt, 280),
+        updated_by: uid,
+      },
+      { onConflict: 'id' }
+    )
+    .setHeader('Authorization', authHeader);
 
   if (error) {
     throw formatSupabaseError(error, 'projects', 'upsert');
@@ -1153,11 +1236,11 @@ export async function saveProjectRecord(record: CmsProjectRecord): Promise<strin
 }
 
 export async function setProjectStatus(id: string, status: CmsStatus): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('setProjectStatus');
   const { error } = await client
     .from('projects')
     .update({ status, updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'projects', 'update');
@@ -1165,9 +1248,12 @@ export async function setProjectStatus(id: string, status: CmsStatus): Promise<v
 }
 
 export async function deleteProjectRecord(id: string): Promise<void> {
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
-  const { error } = await client.from('projects').delete().eq('id', id);
+  const { client, authHeader } = await requireAdminSession('deleteProjectRecord');
+  const { error } = await client
+    .from('projects')
+    .delete()
+    .setHeader('Authorization', authHeader)
+    .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'projects', 'delete');
   }
@@ -1176,25 +1262,27 @@ export async function deleteProjectRecord(id: string): Promise<void> {
 // ---------- Qualifications CRUD (text cards only, no images) ----------
 
 export async function saveQualificationRecord(record: CmsQualificationRecord): Promise<string> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('saveQualificationRecord');
   const id = makeSafeSlug(record.id || record.titleEn, 'degree');
 
-  const { error } = await client.from('qualifications').upsert(
-    {
-      id,
-      index: clampStr(record.index, 8) || '01',
-      icon: record.icon,
-      sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
-      status: record.status,
-      level_label: sanitizeLocaleText(record.levelLabel, 60),
-      title_ar: clampStr(record.titleAr, 240),
-      title_en: clampStr(record.titleEn, 240),
-      title_fr: clampStr(record.titleFr, 240),
-      updated_by: uid,
-    },
-    { onConflict: 'id' }
-  );
+  const { error } = await client
+    .from('qualifications')
+    .upsert(
+      {
+        id,
+        index: clampStr(record.index, 8) || '01',
+        icon: record.icon,
+        sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
+        status: record.status,
+        level_label: sanitizeLocaleText(record.levelLabel, 60),
+        title_ar: clampStr(record.titleAr, 240),
+        title_en: clampStr(record.titleEn, 240),
+        title_fr: clampStr(record.titleFr, 240),
+        updated_by: uid,
+      },
+      { onConflict: 'id' }
+    )
+    .setHeader('Authorization', authHeader);
 
   if (error) {
     throw formatSupabaseError(error, 'qualifications', 'upsert');
@@ -1203,11 +1291,11 @@ export async function saveQualificationRecord(record: CmsQualificationRecord): P
 }
 
 export async function setQualificationStatus(id: string, status: CmsStatus): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('setQualificationStatus');
   const { error } = await client
     .from('qualifications')
     .update({ status, updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'qualifications', 'update');
@@ -1215,9 +1303,12 @@ export async function setQualificationStatus(id: string, status: CmsStatus): Pro
 }
 
 export async function deleteQualificationRecord(id: string): Promise<void> {
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
-  const { error } = await client.from('qualifications').delete().eq('id', id);
+  const { client, authHeader } = await requireAdminSession('deleteQualificationRecord');
+  const { error } = await client
+    .from('qualifications')
+    .delete()
+    .setHeader('Authorization', authHeader)
+    .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'qualifications', 'delete');
   }
@@ -1226,32 +1317,34 @@ export async function deleteQualificationRecord(id: string): Promise<void> {
 // ---------- Certifications CRUD ----------
 
 export async function saveCertificationRecord(record: CmsCertificationRecord): Promise<string> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('saveCertificationRecord');
   const id = makeSafeSlug(record.id || record.titleEn, 'cert');
 
   if (record.image && !isSafeMediaUrl(record.image)) {
     throw new Error('Certificate image must be an https:// URL or valid /assets/ path.');
   }
 
-  const { error } = await client.from('certifications').upsert(
-    {
-      id,
-      sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
-      status: record.status,
-      organization: clampStr(record.organization, 200),
-      organization_mark: clampStr(record.organizationMark, 40) || 'CERT',
-      title_ar: clampStr(record.titleAr, 240),
-      title_en: clampStr(record.titleEn, 240),
-      title_fr: clampStr(record.titleFr, 240),
-      completion_date: sanitizeLocaleText(record.completionDate, 80),
-      holder: clampStr(record.holder, 200),
-      image: clampStr(record.image, 1200),
-      image_path: clampStr(record.imagePath, 500),
-      updated_by: uid,
-    },
-    { onConflict: 'id' }
-  );
+  const { error } = await client
+    .from('certifications')
+    .upsert(
+      {
+        id,
+        sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
+        status: record.status,
+        organization: clampStr(record.organization, 200),
+        organization_mark: clampStr(record.organizationMark, 40) || 'CERT',
+        title_ar: clampStr(record.titleAr, 240),
+        title_en: clampStr(record.titleEn, 240),
+        title_fr: clampStr(record.titleFr, 240),
+        completion_date: sanitizeLocaleText(record.completionDate, 80),
+        holder: clampStr(record.holder, 200),
+        image: clampStr(record.image, 1200),
+        image_path: clampStr(record.imagePath, 500),
+        updated_by: uid,
+      },
+      { onConflict: 'id' }
+    )
+    .setHeader('Authorization', authHeader);
 
   if (error) {
     throw formatSupabaseError(error, 'certifications', 'upsert');
@@ -1260,11 +1353,11 @@ export async function saveCertificationRecord(record: CmsCertificationRecord): P
 }
 
 export async function setCertificationStatus(id: string, status: CmsStatus): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('setCertificationStatus');
   const { error } = await client
     .from('certifications')
     .update({ status, updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'certifications', 'update');
@@ -1272,9 +1365,12 @@ export async function setCertificationStatus(id: string, status: CmsStatus): Pro
 }
 
 export async function deleteCertificationRecord(id: string): Promise<void> {
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
-  const { error } = await client.from('certifications').delete().eq('id', id);
+  const { client, authHeader } = await requireAdminSession('deleteCertificationRecord');
+  const { error } = await client
+    .from('certifications')
+    .delete()
+    .setHeader('Authorization', authHeader)
+    .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'certifications', 'delete');
   }
@@ -1283,28 +1379,30 @@ export async function deleteCertificationRecord(id: string): Promise<void> {
 // ---------- Ventures CRUD (TAWARLI, GR AUDITNA, etc.) ----------
 
 export async function saveVentureRecord(record: CmsVentureRecord): Promise<string> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('saveVentureRecord');
   const id = makeSafeSlug(record.id || record.ventureName, 'venture');
 
-  const { error } = await client.from('ventures').upsert(
-    {
-      id,
-      index: clampStr(record.index, 8) || '01',
-      icon: record.icon,
-      sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
-      status: record.status,
-      role_label: sanitizeLocaleText(record.roleLabel, 80),
-      venture_name: clampStr(record.ventureName, 120),
-      venture_subtitle: clampStr(record.ventureSubtitle, 180),
-      title_ar: clampStr(record.titleAr, 240),
-      title_en: clampStr(record.titleEn, 240),
-      title_fr: clampStr(record.titleFr, 240),
-      description: sanitizeLocaleText(record.description, 1000),
-      updated_by: uid,
-    },
-    { onConflict: 'id' }
-  );
+  const { error } = await client
+    .from('ventures')
+    .upsert(
+      {
+        id,
+        index: clampStr(record.index, 8) || '01',
+        icon: record.icon,
+        sort_order: Math.max(0, Math.min(100, Number(record.order) || 0)),
+        status: record.status,
+        role_label: sanitizeLocaleText(record.roleLabel, 80),
+        venture_name: clampStr(record.ventureName, 120),
+        venture_subtitle: clampStr(record.ventureSubtitle, 180),
+        title_ar: clampStr(record.titleAr, 240),
+        title_en: clampStr(record.titleEn, 240),
+        title_fr: clampStr(record.titleFr, 240),
+        description: sanitizeLocaleText(record.description, 1000),
+        updated_by: uid,
+      },
+      { onConflict: 'id' }
+    )
+    .setHeader('Authorization', authHeader);
 
   if (error) {
     throw formatSupabaseError(error, 'ventures', 'upsert');
@@ -1313,11 +1411,11 @@ export async function saveVentureRecord(record: CmsVentureRecord): Promise<strin
 }
 
 export async function setVentureStatus(id: string, status: CmsStatus): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  const client = requireSupabaseClient();
+  const { client, uid, authHeader } = await requireAdminSession('setVentureStatus');
   const { error } = await client
     .from('ventures')
     .update({ status, updated_by: uid })
+    .setHeader('Authorization', authHeader)
     .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'ventures', 'update');
@@ -1325,9 +1423,12 @@ export async function setVentureStatus(id: string, status: CmsStatus): Promise<v
 }
 
 export async function deleteVentureRecord(id: string): Promise<void> {
-  await requireAdminSessionUid();
-  const client = requireSupabaseClient();
-  const { error } = await client.from('ventures').delete().eq('id', id);
+  const { client, authHeader } = await requireAdminSession('deleteVentureRecord');
+  const { error } = await client
+    .from('ventures')
+    .delete()
+    .setHeader('Authorization', authHeader)
+    .eq('id', id);
   if (error) {
     throw formatSupabaseError(error, 'ventures', 'delete');
   }
@@ -1336,11 +1437,11 @@ export async function deleteVentureRecord(id: string): Promise<void> {
 // ---------- Explicit One-Click Seed Action (Admin Only) ----------
 
 export async function seedCurrentDefaultsToSupabase(): Promise<void> {
-  const uid = await requireAdminSessionUid();
-  await publishSiteContentWithUid('homepage', buildDefaultHomepagePayload(), uid);
-  await publishSiteContentWithUid('contact', buildDefaultContactPayload(), uid);
-  await publishSiteContentWithUid('founder', buildDefaultFounderPayload(), uid);
-  await publishSiteContentWithUid('labels', buildDefaultLabelsPayload(), uid);
+  const session = await requireAdminSession('seedCurrentDefaultsToSupabase');
+  await publishSiteContentWithSession('homepage', buildDefaultHomepagePayload(), session);
+  await publishSiteContentWithSession('contact', buildDefaultContactPayload(), session);
+  await publishSiteContentWithSession('founder', buildDefaultFounderPayload(), session);
+  await publishSiteContentWithSession('labels', buildDefaultLabelsPayload(), session);
 
   await Promise.all(buildDefaultServices().map((service) => saveServiceRecord(service)));
   await Promise.all(buildDefaultProjects().map((project) => saveProjectRecord(project)));

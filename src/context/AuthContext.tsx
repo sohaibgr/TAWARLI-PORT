@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import {
+  decodeJwtRole,
   detectedSecretKeyInEnv,
   isSupabaseConfigured,
   PRIMARY_OWNER_EMAIL,
@@ -70,9 +71,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
 
-    const evaluateSession = (session: Session | null | undefined) => {
+    const evaluateSession = (source: string, session: Session | null | undefined) => {
       const hasToken = Boolean(session?.access_token);
       const normalized = hasToken ? normalizeSupabaseUser(session?.user) : null;
+      console.info('[TAWARLI Auth]', {
+        source,
+        userId: session?.user?.id ?? null,
+        hasAccessToken: hasToken,
+        jwtRole: hasToken ? decodeJwtRole(session?.access_token) : 'none',
+        emailConfirmed: Boolean(session?.user?.email_confirmed_at),
+      });
       if (cancelled) return;
       setUser(normalized);
 
@@ -105,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error && !cancelled) {
           setAuthError(error.message);
         }
-        evaluateSession(data.session);
+        evaluateSession('getSession', data.session);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -114,8 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      evaluateSession(session);
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      evaluateSession(`onAuthStateChange:${event}`, session);
     });
 
     return () => {
@@ -167,6 +175,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
+
+      console.info('[TAWARLI Auth] signInWithPassword result', {
+        userId: data.user?.id ?? null,
+        hasSession: Boolean(data.session),
+        hasAccessToken: Boolean(data.session?.access_token),
+        jwtRole: data.session?.access_token ? decodeJwtRole(data.session.access_token) : 'none',
+        emailConfirmed: Boolean(data.user?.email_confirmed_at),
+      });
 
       if (!data.session?.access_token) {
         setAuthError(

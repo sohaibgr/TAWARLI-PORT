@@ -41,21 +41,23 @@ function pick(override: string | undefined, fallback: string): string {
   return override && override.trim() ? override : fallback;
 }
 
-export function usePublicContent(language: Language) {
+export function usePublicContent(language: Language, enabled = true) {
   const [snapshot, setSnapshot] = useState<CmsSnapshotData | null>(null);
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     try {
       const next = await loadPublishedCmsSnapshot();
       setSnapshot(next);
     } catch {
       // Keep bundled defaults gracefully when offline or before rules/docs are configured.
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     void refresh();
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   const siteMeta = useMemo<ResolvedSiteMeta>(() => {
     const hp = snapshot?.homepage;

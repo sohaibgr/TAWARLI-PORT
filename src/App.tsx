@@ -57,7 +57,7 @@ function TawarliAppShell() {
     certifications,
     ventures,
     refresh: refreshPublicCms,
-  } = usePublicContent(language);
+  } = usePublicContent(language, !isAdminRoute);
 
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(detectAdminRoute());

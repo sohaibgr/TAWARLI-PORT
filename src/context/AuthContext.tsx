@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { User } from '@supabase/supabase-js';
+import type { Session, User } from '@supabase/supabase-js';
 import {
   detectedSecretKeyInEnv,
   isSupabaseConfigured,
@@ -70,8 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
 
-    const evaluateUser = (rawUser: User | null | undefined) => {
-      const normalized = normalizeSupabaseUser(rawUser);
+    const evaluateSession = (session: Session | null | undefined) => {
+      const hasToken = Boolean(session?.access_token);
+      const normalized = hasToken ? normalizeSupabaseUser(session?.user) : null;
       if (cancelled) return;
       setUser(normalized);
 
@@ -104,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error && !cancelled) {
           setAuthError(error.message);
         }
-        evaluateUser(data.session?.user ?? null);
+        evaluateSession(data.session);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -114,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      evaluateUser(session?.user ?? null);
+      evaluateSession(session);
     });
 
     return () => {
@@ -164,6 +165,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setAuthError(error.message);
         }
+        return;
+      }
+
+      if (!data.session?.access_token) {
+        setAuthError(
+          'Sign-in did not establish an active Supabase session token. Please try again.'
+        );
         return;
       }
 

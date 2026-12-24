@@ -106,10 +106,10 @@ export function AdminDashboard({ onBackToSite, onCmsPublished }: AdminDashboardP
   }, [onCmsPublished, pushToast]);
 
   useEffect(() => {
-    if (authReady && !checkingAdmin && isAdmin) {
+    if (authReady && !checkingAdmin && user?.id && isAdmin) {
       void refreshData();
     }
-  }, [authReady, checkingAdmin, isAdmin, refreshData]);
+  }, [authReady, checkingAdmin, user?.id, isAdmin, refreshData]);
 
   const handleSeedDefaults = async () => {
     setSeeding(true);
